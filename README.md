@@ -22,7 +22,8 @@ This is a **decision-support tool** (not an automated trading system) that provi
 - **ML Predictions**: Ridge regression model with confidence scoring and baseline comparisons
 - **Risk Metrics**: Volatility, beta, drawdowns, VaR, CVaR, Sharpe ratio, skewness, kurtosis
 - **Structured Reports**: Markdown reports with all sections (snapshot, history, valuation, risk, predictions)
-- **Walk-Forward Validation**: Honest backtesting with proper train/test separation
+- **Walk-Forward Backtesting**: Rolling window validation with proper train/test separation across time periods
+- **Monte Carlo Calibration**: Validates that predicted percentiles match realized outcomes
 
 ## Installation
 
@@ -37,7 +38,7 @@ pip install -r requirements.txt
 
 ## Usage
 
-The pipeline has two modes: **TRAIN** and **REPORT**.
+The pipeline has four modes: **TRAIN**, **REPORT**, **BACKTEST**, and **CALIBRATION**.
 
 ### Train Mode
 
@@ -69,6 +70,50 @@ This will:
 4. Generate Markdown report for each ticker
 
 Reports are saved to the `reports/` directory.
+
+### Backtest Mode
+
+Run walk-forward backtesting to validate model performance across time periods:
+
+```bash
+python main_enhanced.py --mode backtest
+```
+
+This will:
+1. Create rolling train/test splits (configurable in `config.yml`)
+2. Train a model on each training period
+3. Evaluate predictions on each test period
+4. Generate a comprehensive backtest report with period-by-period metrics
+
+The backtest report includes:
+- Overall performance metrics (R², hit rate, decile spread)
+- Period-by-period breakdown
+- Decile analysis across all periods
+- Stability assessment
+
+Backtest reports are saved to `artifacts/backtest_report.md`.
+
+### Calibration Mode
+
+Validate Monte Carlo simulation calibration by comparing predicted percentiles with actual outcomes:
+
+```bash
+python main_enhanced.py --mode calibration
+```
+
+This will:
+1. Sample historical dates (monthly by default)
+2. Run Monte Carlo simulation for each date (using only data available at that time)
+3. Compare predicted 5th/95th percentiles with actual realized returns
+4. Generate calibration statistics and report
+
+The calibration report shows:
+- Coverage rates (how often actuals fall within predicted bands)
+- Tail miss rates (how often actuals exceed predicted extremes)
+- Calibration errors vs expected (5% below 5th, 5% above 95th, 90% within 5-95)
+- Assessment of calibration quality
+
+Calibration reports are saved to `artifacts/calibration_report.md`.
 
 ## Project Structure
 
@@ -121,6 +166,8 @@ Edit `config/config.yml` to customize:
 - **Model Settings**: ML enabled, volatility windows
 - **Feature Flags**: Fundamentals, sentiment enabled
 - **Simulation**: Monte Carlo parameters, fat tails, jump diffusion
+- **Backtest**: Walk-forward settings (train/test months, retrain frequency)
+- **Calibration**: Number of test dates for MC calibration
 - **Output**: Reports directory, artifacts directory
 
 ## Technical Details

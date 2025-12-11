@@ -308,7 +308,7 @@ def build_markdown_report(
         lines.append("")
         lines.append("*Bucket 1 = Lowest predicted returns, Bucket 10 = Highest predicted returns*")
         lines.append("")
-        else:
+    else:
         lines.append("⚠️ Decile analysis not available.")
         lines.append("")
     

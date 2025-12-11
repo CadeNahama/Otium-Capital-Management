@@ -26,6 +26,12 @@ from stats.descriptive import (
     compute_sentiment_snapshot
 )
 from risk.risk_engine import compute_risk_stats, run_monte_carlo
+from backtest.walk_forward import WalkForwardBacktest
+from evaluation.monte_carlo_calibration import (
+    run_monte_carlo_calibration,
+    save_calibration_results,
+    generate_calibration_report
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -53,12 +59,18 @@ def run_train(config: dict) -> None:
     
     # 1. Build training data (point-in-time enforced)
     logger.info("Step 1: Building training data (point-in-time)...")
+    news_api_config = config.get('apis', {}).get('news_api', {})
+    news_api_key = news_api_config.get('key') if news_api_config.get('enabled', False) else None
+    news_provider = news_api_config.get('provider', 'finnhub')
+    
     features_df, labels_series, metadata = build_training_data(
         tickers=config['tickers']['primary'],
         start_date=config['data']['start_date'],
         end_date=config['data'].get('end_date'),
         horizon_days=int(config['projection']['horizon_months'] * 252 / 12),
-        benchmark_tickers=config['tickers'].get('benchmark', [])
+        benchmark_tickers=config['tickers'].get('benchmark', []),
+        news_api_key=news_api_key,
+        news_provider=news_provider
     )
     
     logger.info(f"Built training data: {len(features_df)} samples, {len(features_df.columns)} features")
@@ -163,12 +175,18 @@ def run_report(config: dict) -> None:
             # Build features for prediction (point-in-time)
             # Use build_training_data but only take last row
             logger.info(f"  Building point-in-time features for {as_of_date}...")
+            news_api_config = config.get('apis', {}).get('news_api', {})
+            news_api_key = news_api_config.get('key') if news_api_config.get('enabled', False) else None
+            news_provider = news_api_config.get('provider', 'finnhub')
+            
             features_df, _, _ = build_training_data(
                 tickers=[ticker],
                 start_date='2020-01-01',  # Need history for features
                 end_date=as_of_date,
                 horizon_days=horizon_days,
-                benchmark_tickers=config['tickers'].get('benchmark', [])
+                benchmark_tickers=config['tickers'].get('benchmark', []),
+                news_api_key=news_api_key,
+                news_provider=news_provider
             )
             
             if features_df.empty:
@@ -254,6 +272,128 @@ def run_report(config: dict) -> None:
     logger.info("=" * 80)
 
 
+def run_backtest(config: dict) -> None:
+    """
+    BACKTEST MODE: Run walk-forward backtesting.
+    
+    Args:
+        config: Configuration dictionary
+    """
+    logger.info("=" * 80)
+    logger.info("BACKTEST MODE: Walk-forward backtesting")
+    logger.info("=" * 80)
+    
+    # Get backtest settings
+    backtest_config = config.get('backtest', {})
+    walk_forward_config = backtest_config.get('walk_forward', {})
+    
+    train_months = walk_forward_config.get('train_months', 12)
+    test_months = walk_forward_config.get('test_months', 1)
+    retrain_frequency = walk_forward_config.get('retrain_frequency', 'monthly')
+    
+    # Initialize backtester
+    backtester = WalkForwardBacktest(
+        train_months=train_months,
+        test_months=test_months,
+        retrain_frequency=retrain_frequency
+    )
+    
+    # Run backtest
+    horizon_days = int(config['projection']['horizon_months'] * 252 / 12)
+    alpha = config.get('models', {}).get('simple_model', {}).get('alpha', 1.0)
+    
+    # Get API key from config
+    news_api_config = config.get('apis', {}).get('news_api', {})
+    news_api_key = news_api_config.get('key') if news_api_config.get('enabled', False) else None
+    news_provider = news_api_config.get('provider', 'finnhub')
+    
+    results = backtester.run_walk_forward_backtest(
+        tickers=config['tickers']['primary'],
+        start_date=config['data']['start_date'],
+        end_date=config['data'].get('end_date'),
+        horizon_days=horizon_days,
+        benchmark_tickers=config['tickers'].get('benchmark', []),
+        alpha=alpha,
+        model_name_prefix='backtest',
+        news_api_key=news_api_key,
+        news_provider=news_provider
+    )
+    
+    if not results:
+        logger.error("Backtest failed - no results")
+        return
+    
+    # Generate and save report
+    artifacts_dir = config.get('artifacts_dir', 'artifacts')
+    report_path = f"{artifacts_dir}/backtest_report.md"
+    
+    backtester.generate_backtest_report(results, output_path=report_path)
+    
+    logger.info(f"\nBacktest report saved to {report_path}")
+    logger.info("=" * 80)
+
+
+def run_calibration(config: dict) -> None:
+    """
+    CALIBRATION MODE: Run Monte Carlo calibration check.
+    
+    Args:
+        config: Configuration dictionary
+    """
+    logger.info("=" * 80)
+    logger.info("CALIBRATION MODE: Monte Carlo calibration check")
+    logger.info("=" * 80)
+    
+    # Get model path if available
+    model_name = config.get('model_name', 'ridge_6m_v1')
+    artifacts_dir = config.get('artifacts_dir', 'artifacts')
+    model_path = f"{artifacts_dir}/{model_name}.pkl"
+    
+    # Check if model exists
+    if not Path(model_path).exists():
+        logger.warning(f"Model not found at {model_path}, using historical drift only")
+        model_path = None
+    
+    # Run calibration
+    horizon_days = int(config['projection']['horizon_months'] * 252 / 12)
+    alpha = config.get('monte_carlo_alpha', 0.7)
+    n_test_dates = config.get('calibration', {}).get('n_test_dates', 20)
+    
+    # Get API key from config
+    news_api_config = config.get('apis', {}).get('news_api', {})
+    news_api_key = news_api_config.get('key') if news_api_config.get('enabled', False) else None
+    news_provider = news_api_config.get('provider', 'finnhub')
+    
+    results = run_monte_carlo_calibration(
+        tickers=config['tickers']['primary'],
+        start_date=config['data']['start_date'],
+        end_date=config['data'].get('end_date'),
+        horizon_days=horizon_days,
+        model_path=model_path,
+        n_test_dates=n_test_dates,
+        benchmark_tickers=config['tickers'].get('benchmark', []),
+        alpha=alpha,
+        news_api_key=news_api_key,
+        news_provider=news_provider
+    )
+    
+    if not results:
+        logger.error("Calibration failed - no results")
+        return
+    
+    # Save results
+    results_path = f"{artifacts_dir}/calibration_results.json"
+    save_calibration_results(results, results_path)
+    
+    # Generate and save report
+    report_path = f"{artifacts_dir}/calibration_report.md"
+    generate_calibration_report(results, output_path=report_path)
+    
+    logger.info(f"\nCalibration results saved to {results_path}")
+    logger.info(f"Calibration report saved to {report_path}")
+    logger.info("=" * 80)
+
+
 def main():
     """Main entry point with CLI."""
     parser = argparse.ArgumentParser(
@@ -261,9 +401,9 @@ def main():
     )
     parser.add_argument(
         '--mode',
-        choices=['train', 'report'],
+        choices=['train', 'report', 'backtest', 'calibration'],
         required=True,
-        help='Mode: train (build model) or report (generate reports)'
+        help='Mode: train (build model), report (generate reports), backtest (walk-forward), or calibration (MC calibration)'
     )
     parser.add_argument(
         '--config',
@@ -316,6 +456,10 @@ def main():
             run_train(config)
         elif args.mode == 'report':
             run_report(config)
+        elif args.mode == 'backtest':
+            run_backtest(config)
+        elif args.mode == 'calibration':
+            run_calibration(config)
     except KeyboardInterrupt:
         logger.info("\nInterrupted by user")
         sys.exit(1)

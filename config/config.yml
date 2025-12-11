@@ -103,11 +103,21 @@ features:
     enabled: true  # Enable sentiment (uses yfinance news by default)
 
 # APIs (add your keys here)
+# Note: Architecture supports easy switching between providers
+# - Finnhub: 60 calls/min (86k/day) - good for news, real-time data
+# - Tiingo: 20k calls/day - excellent for backtesting (can add as fallback)
+# - Alpha Vantage: 500/day - good for technical indicators
+# - FMP: 250/day - best for deep fundamentals
 apis:
   news_api:
-    provider: "finnhub"  # or "newsapi"
-    key: ""  # Add your API key
-    enabled: false  # Phase 4
+    provider: "finnhub"  # Options: "finnhub", "yfinance" (fallback)
+    key: "d4t10phr01qhr5tnkc50d4t10phr01qhr5tnkc5g"  # Finnhub API key
+    enabled: true  # Enable Finnhub news API (falls back to yfinance if disabled)
+  
+  # Future: Can add price_api section here for Tiingo/Alpha Vantage if needed
+  # price_api:
+  #   provider: "yfinance"  # Currently using yfinance (no API key needed)
+  #   fallback: "tiingo"  # Can add Tiingo as fallback for rate limits
   
   fundamentals:
     provider: "yfinance"  # or custom API
@@ -126,6 +136,10 @@ backtest:
     train_months: 12
     test_months: 1
     retrain_frequency: "monthly"
+
+# Calibration settings
+calibration:
+  n_test_dates: 20  # Number of historical dates to test
 
 # Simulation settings
 simulation:

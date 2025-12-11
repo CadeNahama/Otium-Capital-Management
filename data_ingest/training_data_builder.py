@@ -27,7 +27,9 @@ def build_training_data(
     start_date: str,
     end_date: Optional[str],
     horizon_days: int = 126,
-    benchmark_tickers: Optional[List[str]] = None
+    benchmark_tickers: Optional[List[str]] = None,
+    news_api_key: Optional[str] = None,
+    news_provider: str = "finnhub"
 ) -> Tuple[pd.DataFrame, pd.Series, Dict]:
     """
     Build training data using ONLY point-in-time data.
@@ -39,6 +41,8 @@ def build_training_data(
         end_date: End date (None = today)
         horizon_days: Forward return horizon (default 126 = 6 months)
         benchmark_tickers: Optional benchmark tickers for beta calculation
+        news_api_key: Optional API key for news provider
+        news_provider: News provider ('finnhub', 'yfinance', etc.)
         
     Returns:
         Tuple of (features_df, labels_series, metadata_dict)
@@ -49,7 +53,7 @@ def build_training_data(
     price_loader = PriceLoader(start_date=start_date, end_date=end_date)
     point_in_time = PointInTimeLoader()
     fund_loader = FundamentalsLoader()
-    news_loader = NewsLoader()
+    news_loader = NewsLoader(api_key=news_api_key, provider=news_provider)
     price_features = PriceFeatures()
     fund_features = FundamentalFeatures()
     sentiment_features = SentimentFeatures()
@@ -77,10 +81,12 @@ def build_training_data(
                     break
     
     # Process each ticker
-    for ticker in tickers:
-        logger.info(f"Processing {ticker}...")
+    total_tickers = len(tickers)
+    for idx, ticker in enumerate(tickers, 1):
+        logger.info(f"Processing {ticker} ({idx}/{total_tickers})...")
         
         # Load price data
+        logger.info(f"  Fetching price data for {ticker}...")
         price_data = price_loader.fetch_ticker_data(ticker)
         if price_data.empty:
             logger.warning(f"No price data for {ticker}")
@@ -106,8 +112,11 @@ def build_training_data(
         
         # Get all news (will filter by date in point-in-time)
         try:
+            logger.info(f"  Fetching news for {ticker}...")
             all_news = news_loader.fetch_news(ticker, days_back=365, max_items=100)
-        except:
+            logger.info(f"  Got {len(all_news)} news items for {ticker}")
+        except Exception as e:
+            logger.warning(f"  Error fetching news for {ticker}: {e}")
             all_news = []
         
         # Build features for each date (point-in-time)
@@ -157,6 +166,9 @@ def build_training_data(
             all_features_list.append(aligned.drop('label', axis=1))
             all_labels_list.append(aligned['label'])
             metadata['n_samples_per_ticker'][ticker] = len(aligned)
+            logger.info(f"  ✓ {ticker}: {len(aligned)} samples added")
+        else:
+            logger.warning(f"  ✗ {ticker}: Insufficient samples ({len(aligned)})")
     
     # Combine all tickers
     if not all_features_list:

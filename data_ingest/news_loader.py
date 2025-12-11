@@ -28,6 +28,8 @@ class NewsLoader:
         """
         self.api_key = api_key
         self.provider = provider
+        self.last_request_time = 0
+        self.min_request_interval = 1.0  # Minimum 1 second between requests (60/min = 1/sec)
         logger.info(f"NewsLoader initialized with provider={provider}")
     
     def fetch_yfinance_news(self, ticker: str, max_items: int = 50) -> List[Dict]:
@@ -90,6 +92,13 @@ class NewsLoader:
             return self.fetch_yfinance_news(ticker)
         
         try:
+            # Rate limiting: ensure at least 1 second between requests
+            current_time = time.time()
+            time_since_last = current_time - self.last_request_time
+            if time_since_last < self.min_request_interval:
+                sleep_time = self.min_request_interval - time_since_last
+                time.sleep(sleep_time)
+            
             url = "https://finnhub.io/api/v1/company-news"
             params = {
                 'symbol': ticker,
@@ -98,9 +107,11 @@ class NewsLoader:
                 'token': self.api_key
             }
             
+            logger.info(f"Fetching Finnhub news for {ticker}...")
             response = requests.get(url, params=params, timeout=10)
             response.raise_for_status()
             news_data = response.json()
+            self.last_request_time = time.time()
             
             formatted_news = []
             for item in news_data:
