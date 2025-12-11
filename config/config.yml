@@ -1,0 +1,145 @@
+# Project Configuration
+project:
+  name: "6-Month Projection & Risk Simulator"
+  version: "1.0.0"
+
+# Target tickers
+tickers:
+  primary:
+    # Tech
+    - AAPL  # Apple
+    - MSFT  # Microsoft
+    - GOOGL  # Alphabet
+    - META  # Meta
+    - NVDA  # NVIDIA
+    - TSLA  # Tesla
+    - AMZN  # Amazon
+    
+    # Healthcare
+    - NVO  # Novo Nordisk
+    - JNJ  # Johnson & Johnson
+    - UNH  # UnitedHealth
+    - PFE  # Pfizer
+    - ABBV  # AbbVie
+    
+    # Financials
+    - JPM  # JPMorgan Chase
+    - BAC  # Bank of America
+    - GS  # Goldman Sachs
+    - MS  # Morgan Stanley
+    
+    # Consumer
+    - WMT  # Walmart
+    - COST  # Costco
+    - MCD  # McDonald's
+    - SBUX  # Starbucks
+    
+    # Industrials
+    - BA  # Boeing
+    - CAT  # Caterpillar
+    - GE  # General Electric
+    
+    # Energy
+    - XOM  # Exxon Mobil
+    - CVX  # Chevron
+    
+    # Emerging Markets / International
+    - GRAB  # Grab Holdings
+    - BABA  # Alibaba
+    - TSM  # Taiwan Semiconductor
+    
+    # Communication Services
+    - NFLX  # Netflix
+    - DIS  # Disney
+    
+    # Materials
+    - LIN  # Linde
+    
+    # Real Estate
+    - PLD  # Prologis
+    
+    # Utilities
+    - NEE  # NextEra Energy
+    
+  benchmark:
+    - SPY  # S&P 500 ETF
+    - QQQ  # Nasdaq ETF
+
+# Data settings
+data:
+  start_date: "2020-01-01"  # Historical data start
+  end_date: null  # null = today
+  lookback_days: 252  # Trading days for feature calculation (1 year)
+  
+# Projection settings
+projection:
+  horizon_months: 6
+  trading_days_per_year: 252
+  monte_carlo:
+    n_simulations: 10000
+    random_seed: 42
+
+# Model settings
+models:
+  risk_model:
+    volatility_window: 60  # days for rolling volatility
+    drift_method: "historical_mean"  # or "factor_regression"
+  
+  # ML model settings (using Ridge regression via simple_model.py)
+  simple_model:
+    enabled: true
+    alpha: 1.0  # Ridge regularization strength
+
+# Features
+features:
+  price:
+    - returns
+    - volatility
+    - momentum
+    - rsi
+  fundamental:
+    enabled: true  # Enable fundamentals
+  sentiment:
+    enabled: true  # Enable sentiment (uses yfinance news by default)
+
+# APIs (add your keys here)
+apis:
+  news_api:
+    provider: "finnhub"  # or "newsapi"
+    key: ""  # Add your API key
+    enabled: false  # Phase 4
+  
+  fundamentals:
+    provider: "yfinance"  # or custom API
+    enabled: false  # Phase 2
+
+# Output settings
+output:
+  format: ["csv", "json"]  # csv, json, or both
+  directory: "output"
+  include_charts: true
+
+# Backtest settings
+backtest:
+  enabled: true
+  walk_forward:
+    train_months: 12
+    test_months: 1
+    retrain_frequency: "monthly"
+
+# Simulation settings
+simulation:
+  use_fat_tails: true  # Use t-distribution for fat tails
+  use_jump_diffusion: true  # Include jump diffusion for extreme events
+
+# Portfolio settings
+portfolio:
+  enabled: true  # Enable portfolio-level simulation
+
+# Model training settings
+model_name: "ridge_6m_v1"
+artifacts_dir: "artifacts"
+reports_dir: "reports"
+monte_carlo_alpha: 0.7  # Blend factor: alpha * historical + (1-alpha) * model
+ridge_alpha: 1.0  # Ridge regularization strength
+
